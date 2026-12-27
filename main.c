@@ -41,6 +41,7 @@ static uintptr_t call_payloads(uintptr_t p)
 extern const uint64_t compressed_size;
 extern const uint64_t uncompressed_size;
 extern const uint64_t image_size;
+extern const uint64_t not_below;
 extern const char _start[];
 extern const char _end[];
 
@@ -49,14 +50,16 @@ unsigned __int128 main(void* dt)
     the_dt = dt;
     maybe_replace_cmdline(dt);
     uintptr_t src = call_payloads((uintptr_t)_end);
-    enable_mmu((uintptr_t)_start, (uintptr_t)_start + image_size);
     uint64_t kernel_header[8];
     unpack_kernel((void*)src, compressed_size, kernel_header, sizeof(kernel_header));
     uintptr_t dst = (uintptr_t)(src + compressed_size);
     dst -= kernel_header[1];
+    if(dst < not_below)
+        dst = not_below;
     dst = (dst + 0x1fffff) & -0x200000;
     dst += kernel_header[1];
+    enable_mmu((uintptr_t)_start, dst + uncompressed_size);
     unpack_kernel((void*)src, compressed_size, (void*)dst, uncompressed_size);
-    disable_mmu((uintptr_t)_start, (uintptr_t)_start + image_size);
+    disable_mmu((uintptr_t)_start, dst + uncompressed_size);
     return ((unsigned __int128)dst << 64) | (uint64_t)dt;
 }

@@ -3,6 +3,7 @@
 .global image_size
 .global compressed_size
 .global uncompressed_size
+.global not_below
 
 _start:
 //this disassembles to "ands x18, x0, x0" on aarch64, and to "b aarch32_trampoline" on aarch32
@@ -24,6 +25,8 @@ image_size:
 compressed_size:
 .8byte 0
 uncompressed_size:
+.8byte 0
+not_below:
 .8byte 0
 
 aarch32_trampoline:

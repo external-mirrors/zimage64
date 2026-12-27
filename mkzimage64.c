@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include <inttypes.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -265,19 +266,23 @@ static uint64_t get_image_size(uint64_t compressed_size, uint64_t uncompressed_s
 
 static void usage(const char* argv0)
 {
-    fprintf(stderr, R"(Usage: %s [<infile> <outfile> [dtb]] [--payload <payload>...]
+    fprintf(stderr, R"(Usage: %s [<infile> <outfile> [dtb]] [--payload <payload>...] [--not-below <address>]
 
 Compresses the aarch64 kernel image at <infile> into the self-extracting kernel image at <outfile>.
 If a devicetree is specified in [dtb], it is appended after the compressed data.
 If no arguments are specified, stdin/stdout are used.
 One or more ARM payloads might be specified. If so, the corresponding ARM code will be run before the kernel.
+If --not-below is specified, the kernel will not be loaded below the specified address.
 )", argv0);
     exit(1);
 }
 
-static void parse_argv(int argc, const char** argv, const char** input, const char** output, const char** dtb)
+static void parse_argv(int argc, const char** argv, const char** input, const char** output, const char** dtb, uint64_t* not_below)
 {
     const char** outs[3] = {input, output, dtb};
+    *not_below = 0;
+    int set_not_below = 0;
+    char tmp;
     size_t idx = 0;
     for(size_t i = 1; i < argc; i++)
     {
@@ -289,6 +294,8 @@ static void parse_argv(int argc, const char** argv, const char** input, const ch
         }
         else if(!strcmp(argv[i], "--payload") && i + 1 < argc && argv[i+1][0] != '-')
             i++;
+        else if(!strcmp(argv[i], "--not-below") && i + 1 < argc && !set_not_below && sscanf(argv[++i], "%" PRIx64 "%c", not_below, &tmp) == 1)
+            set_not_below = 1;
         else
             usage(argv[0]);
     }
@@ -303,7 +310,8 @@ int main(int argc, const char** argv)
     const char* input_filename;
     const char* output_filename;
     const char* dtb_filename;
-    parse_argv(argc, argv, &input_filename, &output_filename, &dtb_filename);
+    uint64_t not_below;
+    parse_argv(argc, argv, &input_filename, &output_filename, &dtb_filename, &not_below);
     int fdin;
     FILE* fout;
     if(!input_filename)
@@ -349,8 +357,9 @@ int main(int argc, const char** argv)
         orig_pos = 0;
     }
     uint64_t payloads_size;
-    uint64_t header[10];
+    uint64_t header[11];
     memcpy(header, payload, sizeof(header));
+    header[10] = not_below;
     if((fwrite(payload, payload_size, 1, fout_seekable) != 1 && (perror("fwrite"), 1))
     || (write_payloads(fout_seekable, argc, argv, &payloads_size) && (perror("write_payloads"), 1))
     || (do_compression(fout_seekable, fdin, header+8, header+9) && (perror("do_compression"), 1))
